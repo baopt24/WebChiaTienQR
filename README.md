@@ -137,4 +137,4 @@ Double-click:
    cd client
    npm run dev
    ```
-3. Open `http://localhost:3000` in browser.
+3. Open `http://<LAN_IP>:3000` in browser (e.g. `http://192.168.1.108:3000`). The LAN IP is printed by the server on startup; phones on the same Wi-Fi can scan the room QR code to join.

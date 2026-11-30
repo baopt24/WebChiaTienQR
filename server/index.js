@@ -187,7 +187,7 @@ httpServer.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 WEBCHIATIENQR SERVER RUNNING ON PORT ${PORT}`);
   console.log(`📡 WebSocket Engine ready on ws://0.0.0.0:${PORT}`);
   console.log(`📱 Mobile LAN Access: http://${lanIp}:3000`);
-  console.log(`🛠️ Admin REST APIs active on http://localhost:${PORT}/api/admin/restaurants`);
+  console.log(`🛠️ Admin REST APIs active on http://${lanIp}:${PORT}/api/admin/restaurants`);
   console.log(`=======================================================`);
 });
 
