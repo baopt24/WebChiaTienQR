@@ -61,8 +61,17 @@ export function calculateFairSplitBill({
   const equalShip = Math.round(numShipping / N);
 
   let accumulatedDiscount = 0;
+  let accumulatedShip = 0;
 
   memberBills.forEach((m, index) => {
+    // Last member absorbs shipping rounding delta so total ship matches exactly
+    let shipI = equalShip;
+    if (index === N - 1) {
+      shipI = Math.max(0, numShipping - accumulatedShip);
+    } else {
+      accumulatedShip += equalShip;
+    }
+
     // 2. Discount_i = discountAmount * (Subtotal_i / TotalSubtotal)
     let discountI = 0;
     if (index === N - 1) {
@@ -74,9 +83,9 @@ export function calculateFairSplitBill({
     }
 
     // 3. FinalAmount_i = Subtotal_i + Ship_i - Discount_i
-    const finalAmountI = Math.max(0, Math.round(m.subtotal + equalShip - discountI));
+    const finalAmountI = Math.max(0, Math.round(m.subtotal + shipI - discountI));
 
-    m.shippingShare = equalShip;
+    m.shippingShare = shipI;
     m.discountShare = discountI;
     m.finalAmount = finalAmountI;
     m.paymentStatus = 'UNPAID';
