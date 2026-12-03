@@ -1,7 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import { socket, SERVER_URL } from './services/socket';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { socket, SERVER_URL, updateServerTimeOffset } from './services/socket';
 import { formatVND } from './utils/formatters';
 import { playTingTingSound } from './utils/audio';
+import {
+  getSessionToken,
+  saveActiveSession,
+  getActiveSession,
+  clearActiveSession
+} from './utils/session';
 
 // Modular Components
 import JoinCreateModal from './components/JoinCreateModal';
@@ -18,8 +24,10 @@ import OrderHistoryModal from './components/OrderHistoryModal';
 import CountdownBanner from './components/CountdownBanner';
 import InRoomChat from './components/InRoomChat';
 import BillReceiptModal from './components/BillReceiptModal';
+import ToastContainer from './components/ToastContainer';
+import ConnectionStatus from './components/ConnectionStatus';
 
-import { Lock, Unlock, CheckCircle2, ShieldCheck, ExternalLink, Receipt } from 'lucide-react';
+import { Lock, Unlock, Utensils, Loader2 } from 'lucide-react';
 
 export default function App() {
   // Check if URL has ?view=admin or ?admin=true
@@ -31,7 +39,15 @@ export default function App() {
   const [userName, setUserName] = useState(localStorage.getItem('vku_user_name') || '');
   const [room, setRoom] = useState(null);
   const [banks, setBanks] = useState([]);
-  const [notification, setNotification] = useState('');
+  const [toasts, setToasts] = useState([]);
+  const [restoring, setRestoring] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const admin = params.get('view') === 'admin' || params.get('admin') === 'true' || window.location.pathname === '/admin';
+    if (admin) return false;
+    const saved = getActiveSession();
+    const urlRoom = params.get('room')?.trim().toUpperCase();
+    return Boolean(saved && (!urlRoom || urlRoom === saved.roomId));
+  });
 
   // Modals state
   const [showQRModal, setShowQRModal] = useState(false);
@@ -41,109 +57,273 @@ export default function App() {
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [wheelSpinData, setWheelSpinData] = useState(null);
 
-  const triggerToast = (msg) => {
-    setNotification(msg);
-    setTimeout(() => setNotification(''), 3500);
-  };
+  // Refs to prevent stale closures & join storms
+  const roomRef = useRef(null);
+  const userNameRef = useRef(userName);
+  const activeRoomIdRef = useRef(null);
+  const rejoiningRef = useRef(false);
+  const wasDisconnectedRef = useRef(false);
+
+  useEffect(() => {
+    roomRef.current = room;
+  }, [room]);
+
+  useEffect(() => {
+    userNameRef.current = userName;
+  }, [userName]);
+
+  const dismissToast = useCallback((id) => {
+    setToasts(prev => prev.filter(t => t.id !== id));
+  }, []);
+
+  const triggerToast = useCallback((msg, type = 'success') => {
+    if (!msg) return;
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts(prev => [...prev.slice(-3), { id, msg, type }]);
+    setTimeout(() => {
+      setToasts(prev => prev.filter(t => t.id !== id));
+    }, 3500);
+  }, []);
+
+  // Session restore on initial mount (F5 / page reload)
+  useEffect(() => {
+    if (isAdminView) return;
+
+    const params = new URLSearchParams(window.location.search);
+    const urlRoom = params.get('room')?.trim().toUpperCase();
+    const saved = getActiveSession();
+
+    if (!saved) {
+      setRestoring(false);
+      return;
+    }
+
+    if (urlRoom && urlRoom !== saved.roomId) {
+      clearActiveSession();
+      setRestoring(false);
+      return;
+    }
+
+    rejoiningRef.current = true;
+    activeRoomIdRef.current = saved.roomId;
+    setUserName(saved.userName);
+    userNameRef.current = saved.userName;
+
+    let settled = false;
+    const restoreTimeout = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      rejoiningRef.current = false;
+      activeRoomIdRef.current = null;
+      setRestoring(false);
+      triggerToast('Không thể khôi phục phòng (mất kết nối máy chủ).', 'warning');
+    }, 6000);
+
+    socket.emit(
+      'join_room',
+      {
+        roomId: saved.roomId,
+        userName: saved.userName,
+        sessionToken: getSessionToken()
+      },
+      (res) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(restoreTimeout);
+        rejoiningRef.current = false;
+        setRestoring(false);
+
+        if (res?.success && res.room) {
+          activeRoomIdRef.current = res.room.id;
+          roomRef.current = res.room;
+          setRoom(res.room);
+          saveActiveSession({ roomId: res.room.id, userName: saved.userName });
+        } else {
+          activeRoomIdRef.current = null;
+          clearActiveSession();
+          triggerToast('Phòng cũ đã đóng', 'warning');
+        }
+      }
+    );
+  }, [isAdminView, triggerToast]);
 
   // Initial Data Fetching & Socket listeners
   useEffect(() => {
-    // Banks
     fetch(`${SERVER_URL}/api/banks`)
       .then(res => res.json())
       .then(data => setBanks(data))
       .catch(err => console.error('Error loading banks:', err));
 
-    // Socket listeners for Two-Way Realtime Communication
-    socket.on('room_state', (updatedRoom) => {
+    const handleRoomState = (updatedRoom) => {
+      if (!updatedRoom || !activeRoomIdRef.current) return;
+      if (updatedRoom.id !== activeRoomIdRef.current) return;
       setRoom(updatedRoom);
-    });
+    };
 
-    socket.on('global_catalog_updated', (updatedCatalog) => {
+    const handleGlobalCatalogUpdated = (updatedCatalog) => {
       setRoom(prev => {
         if (!prev) return null;
         return { ...prev, restaurants: updatedCatalog };
       });
-      triggerToast('Thực đơn các quán vừa được Admin cập nhật thời gian thực!');
-    });
+      triggerToast('Thực đơn các quán vừa được Admin cập nhật thời gian thực!', 'info');
+    };
 
-    socket.on('member_joined', ({ userName: joinedUser }) => {
-      if (joinedUser.toLowerCase() !== (userName || '').trim().toLowerCase()) {
-        triggerToast(`${joinedUser} vừa tham gia phòng!`);
+    const handleMemberJoined = ({ userName: joinedUser }) => {
+      if (!activeRoomIdRef.current || !joinedUser) return;
+      if (joinedUser.toLowerCase() !== (userNameRef.current || '').trim().toLowerCase()) {
+        triggerToast(`${joinedUser} vừa tham gia phòng!`, 'info');
       }
-    });
+    };
 
-    socket.on('order_locked', () => {
-      triggerToast('Đơn hàng đã được khóa & phân bổ chi phí VietQR!');
-    });
+    const handleOrderLocked = () => {
+      triggerToast('Đơn hàng đã được khóa & phân bổ chi phí VietQR!', 'success');
+    };
 
-    socket.on('order_unlocked', () => {
-      triggerToast('Chủ phòng đã mở khóa đơn!');
-    });
+    const handleOrderUnlocked = () => {
+      triggerToast('Chủ phòng đã mở khóa đơn!', 'info');
+    };
 
-    // Payment Lifecycle Events (P2P Confirmation)
-    socket.on('payment_reported', ({ memberName, amount }) => {
+    const handlePaymentReported = ({ memberName, amount }) => {
       playTingTingSound();
-      triggerToast(`🔔 ${memberName} vừa báo đã chuyển ${formatVND(amount)}!`);
-    });
+      triggerToast(`🔔 ${memberName} vừa báo đã chuyển ${formatVND(amount)}!`, 'info');
+    };
 
-    socket.on('payment_confirmed', ({ memberName, amount }) => {
+    const handlePaymentConfirmed = ({ memberName, amount }) => {
       playTingTingSound();
-      triggerToast(`🎉 Xác nhận: ${memberName} đã thanh toán thành công ${formatVND(amount)}!`);
-    });
+      triggerToast(`🎉 Xác nhận: ${memberName} đã thanh toán thành công ${formatVND(amount)}!`, 'success');
+    };
 
-    socket.on('payment_rejected', ({ memberName, reason }) => {
-      triggerToast(`⚠️ Báo chưa nhận được tiền từ ${memberName}: ${reason}`);
-    });
+    const handlePaymentRejected = ({ memberName, reason }) => {
+      triggerToast(`⚠️ Báo chưa nhận được tiền từ ${memberName}: ${reason}`, 'warning');
+    };
 
-    socket.on('wheel_spun', (data) => {
+    const handleWheelSpun = (data) => {
       setWheelSpinData(data);
       setShowWheelModal(true);
-    });
+    };
 
-    socket.on('all_payments_completed', ({ message }) => {
+    const handleAllPaymentsCompleted = ({ message }) => {
       playTingTingSound();
-      triggerToast(`🎉 ${message}`);
-    });
+      triggerToast(`🎉 ${message}`, 'success');
+    };
 
-    socket.on('countdown_updated', ({ countdownEnd, durationMinutes }) => {
+    const handleCountdownUpdated = ({ countdownEnd, durationMinutes, serverNow }) => {
+      if (serverNow) updateServerTimeOffset(serverNow);
       setRoom(prev => {
         if (!prev) return null;
         return { ...prev, countdownEnd };
       });
       if (countdownEnd && durationMinutes) {
-        triggerToast(`⏳ Host vừa hẹn giờ chốt đơn: ${durationMinutes} phút!`);
+        triggerToast(`⏳ Host vừa hẹn giờ chốt đơn: ${durationMinutes} phút!`, 'info');
       } else if (!countdownEnd) {
-        triggerToast('Host đã hủy hẹn giờ chốt đơn.');
+        triggerToast('Host đã hủy hẹn giờ chốt đơn.', 'info');
       }
-    });
+    };
+
+    const handleActionError = ({ message } = {}) => {
+      if (message) triggerToast(message, 'error');
+    };
+
+    const handleDisconnect = () => {
+      wasDisconnectedRef.current = true;
+    };
+
+    const handleConnect = () => {
+      if (!wasDisconnectedRef.current) return;
+      wasDisconnectedRef.current = false;
+
+      const targetRoomId = activeRoomIdRef.current;
+      const targetUser = (userNameRef.current || '').trim();
+      if (!targetRoomId || !targetUser || rejoiningRef.current) return;
+
+      rejoiningRef.current = true;
+      socket.emit(
+        'join_room',
+        { roomId: targetRoomId, userName: targetUser, sessionToken: getSessionToken() },
+        (res) => {
+          rejoiningRef.current = false;
+          if (res?.success && res.room) {
+            setRoom(res.room);
+            triggerToast('Đã kết nối lại', 'success');
+          } else {
+            activeRoomIdRef.current = null;
+            clearActiveSession();
+            setRoom(null);
+            triggerToast('Phòng không còn tồn tại sau khi mất kết nối.', 'warning');
+          }
+        }
+      );
+    };
+
+    socket.on('room_state', handleRoomState);
+    socket.on('global_catalog_updated', handleGlobalCatalogUpdated);
+    socket.on('member_joined', handleMemberJoined);
+    socket.on('order_locked', handleOrderLocked);
+    socket.on('order_unlocked', handleOrderUnlocked);
+    socket.on('payment_reported', handlePaymentReported);
+    socket.on('payment_confirmed', handlePaymentConfirmed);
+    socket.on('payment_rejected', handlePaymentRejected);
+    socket.on('wheel_spun', handleWheelSpun);
+    socket.on('all_payments_completed', handleAllPaymentsCompleted);
+    socket.on('countdown_updated', handleCountdownUpdated);
+    socket.on('action_error', handleActionError);
+    socket.on('disconnect', handleDisconnect);
+    socket.on('connect', handleConnect);
 
     return () => {
-      socket.off('room_state');
-      socket.off('global_catalog_updated');
-      socket.off('member_joined');
-      socket.off('order_locked');
-      socket.off('order_unlocked');
-      socket.off('payment_reported');
-      socket.off('payment_confirmed');
-      socket.off('payment_rejected');
-      socket.off('wheel_spun');
-      socket.off('all_payments_completed');
-      socket.off('countdown_updated');
+      socket.off('room_state', handleRoomState);
+      socket.off('global_catalog_updated', handleGlobalCatalogUpdated);
+      socket.off('member_joined', handleMemberJoined);
+      socket.off('order_locked', handleOrderLocked);
+      socket.off('order_unlocked', handleOrderUnlocked);
+      socket.off('payment_reported', handlePaymentReported);
+      socket.off('payment_confirmed', handlePaymentConfirmed);
+      socket.off('payment_rejected', handlePaymentRejected);
+      socket.off('wheel_spun', handleWheelSpun);
+      socket.off('all_payments_completed', handleAllPaymentsCompleted);
+      socket.off('countdown_updated', handleCountdownUpdated);
+      socket.off('action_error', handleActionError);
+      socket.off('disconnect', handleDisconnect);
+      socket.off('connect', handleConnect);
     };
-  }, [userName]);
+  }, [triggerToast]);
 
   // -------------------------------------------------------------
   // DEDICATED ADMIN PORTAL (Không cần đăng nhập vào phòng)
   // -------------------------------------------------------------
   if (isAdminView) {
     return (
-      <AdminPortal
-        onBackToUserApp={() => {
-          setIsAdminView(false);
-          window.history.pushState({}, '', window.location.pathname);
-        }}
-      />
+      <>
+        <ConnectionStatus />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+        <AdminPortal
+          onBackToUserApp={() => {
+            setIsAdminView(false);
+            window.history.pushState({}, '', window.location.pathname);
+          }}
+        />
+      </>
+    );
+  }
+
+  // -------------------------------------------------------------
+  // SESSION RESTORE SPLASH
+  // -------------------------------------------------------------
+  if (restoring) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-orange-50 via-white to-amber-50 flex flex-col items-center justify-center p-4">
+        <ConnectionStatus />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+        <div className="flex flex-col items-center gap-4 animate-scale-in text-center">
+          <div className="w-20 h-20 rounded-3xl bg-gradient-to-tr from-orange-500 to-amber-400 text-white shadow-2xl shadow-orange-500/30 flex items-center justify-center">
+            <Utensils className="w-10 h-10" />
+          </div>
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-700">
+            <Loader2 className="w-4 h-4 animate-spin text-orange-500" />
+            <span>Đang khôi phục phòng…</span>
+          </div>
+        </div>
+      </div>
     );
   }
 
@@ -160,7 +340,7 @@ export default function App() {
         userName
       }
     });
-    triggerToast(`Đã thêm: ${dish.name} (${dish.restaurantName || ''})`);
+    triggerToast(`Đã thêm: ${dish.name} (${dish.restaurantName || ''})`, 'success');
   };
 
   const handleRemoveItem = (itemId) => {
@@ -190,12 +370,24 @@ export default function App() {
 
   const handleLeaveRoom = () => {
     if (window.confirm('Bạn có chắc chắn muốn rời khỏi phòng gom đơn này?')) {
+      const leavingRoomId = room?.id;
+      activeRoomIdRef.current = null;
+      roomRef.current = null;
+      clearActiveSession();
+      setShowQRModal(false);
+      setShowLockModal(false);
+      setShowWheelModal(false);
+      setShowReceiptModal(false);
+      if (leavingRoomId) {
+        socket.emit('leave_room', { roomId: leavingRoomId });
+      }
       setRoom(null);
+      triggerToast('Bạn đã rời khỏi phòng.', 'info');
     }
   };
 
   const isHost = room && (
-    room.hostSocketId === socket.id || 
+    room.hostSocketId === socket.id ||
     room.hostName.toLowerCase() === (userName || '').trim().toLowerCase()
   );
 
@@ -208,18 +400,18 @@ export default function App() {
   if (!room) {
     return (
       <>
-        {notification && (
-          <div className="fixed top-5 right-4 sm:right-6 bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-2xl text-xs z-50 flex items-center gap-2 animate-fade-in-down border border-slate-700/50">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span className="font-medium">{notification}</span>
-          </div>
-        )}
+        <ConnectionStatus />
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
 
         <JoinCreateModal
           banks={banks}
           onRoomJoined={(joinedRoom, name) => {
-            setRoom(joinedRoom);
+            activeRoomIdRef.current = joinedRoom.id;
+            roomRef.current = joinedRoom;
+            userNameRef.current = name;
+            saveActiveSession({ roomId: joinedRoom.id, userName: name });
             setUserName(name);
+            setRoom(joinedRoom);
           }}
           triggerToast={triggerToast}
           onOpenHistory={() => setShowHistoryModal(true)}
@@ -238,13 +430,8 @@ export default function App() {
   // -------------------------------------------------------------
   return (
     <div className="min-h-screen bg-gradient-to-b from-orange-50/40 to-slate-50">
-      {/* Toast Alert — Positioned at top-right below header so it never blocks navigation buttons */}
-      {notification && (
-        <div className="fixed top-16 right-4 sm:right-6 bg-slate-900/95 backdrop-blur text-white px-4 py-2.5 rounded-2xl shadow-2xl text-xs z-50 flex items-center gap-2 animate-fade-in-down border border-slate-700/50 max-w-sm">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span className="font-medium">{notification}</span>
-        </div>
-      )}
+      <ConnectionStatus />
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
 
       {/* Room Header */}
       <RoomHeader
@@ -264,9 +451,9 @@ export default function App() {
           isHost={isHost}
           onTimerEnded={() => {
             if (isHost) {
-              triggerToast('⏳ Đã hết giờ chọn món! Hãy bấm "Chốt đơn & Chia tiền".');
+              triggerToast('⏳ Đã hết giờ chọn món! Hãy bấm "Chốt đơn & Chia tiền".', 'warning');
             } else {
-              triggerToast('⏳ Đã hết thời gian chọn món!');
+              triggerToast('⏳ Đã hết thời gian chọn món!', 'warning');
             }
           }}
         />
@@ -314,6 +501,7 @@ export default function App() {
               isHost={isHost}
               isLocked={room.isLocked}
               onRemoveItem={handleRemoveItem}
+              triggerToast={triggerToast}
             />
           </div>
         </div>
@@ -326,7 +514,7 @@ export default function App() {
             <span className="text-[11px] text-slate-400 block font-medium">
               Tổng giỏ ({totalItemsCount} món)
             </span>
-            <span className="text-xl font-black text-orange-600">
+            <span key={totalSubtotal} className="text-xl font-black text-orange-600 animate-bump inline-block">
               {formatVND(totalSubtotal)}
             </span>
           </div>
@@ -343,7 +531,7 @@ export default function App() {
                 }`}
               >
                 <Lock className="w-4 h-4" />
-                <span>Chốt đơn & Chia tiền</span>
+                <span>Chốt đơn &amp; Chia tiền</span>
               </button>
             ) : (
               <button

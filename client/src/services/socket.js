@@ -8,20 +8,41 @@ export const socket = io(SERVER_URL, {
   transports: ['websocket', 'polling']
 });
 
+let serverTimeOffset = 0;
+
+socket.on('server_time', ({ now }) => {
+  if (typeof now === 'number' && !Number.isNaN(now)) {
+    serverTimeOffset = now - Date.now();
+  }
+});
+
+export function updateServerTimeOffset(serverNow) {
+  if (typeof serverNow === 'number' && !Number.isNaN(serverNow)) {
+    serverTimeOffset = serverNow - Date.now();
+  }
+}
+
+export function getServerNow() {
+  return Date.now() + serverTimeOffset;
+}
+
 /**
  * Socket.io Event Contracts Documentation
  * 
  * Client -> Server:
- * - create_room: ({ hostName, restaurantName, menu, hostAccount }, callback)
- * - join_room: ({ roomId, userName }, callback)
- * - add_item: ({ roomId, item: { dishName, price, note, userName } })
+ * - create_room: ({ hostName, roomTitle, hostAccount, sessionToken }, callback)
+ * - join_room: ({ roomId, userName, sessionToken }, callback)
+ * - leave_room: ({ roomId })
+ * - add_item: ({ roomId, item: { dishName, price, note, restaurantName } })
  * - remove_item: ({ roomId, itemId })
  * - add_custom_dish: ({ roomId, dish: { name, price, category, desc } })
  * - lock_order: ({ roomId, shippingFee, discountAmount, hostAccount })
  * - unlock_order: ({ roomId })
  * 
  * Server -> Client:
- * - room_state: (roomObject)
+ * - server_time: ({ now })
+ * - room_state: (publicRoomObject)
+ * - action_error: ({ message })
  * - member_joined: ({ userName, members })
  * - cart_updated: ({ items })
  * - order_locked: ({ billSummary })

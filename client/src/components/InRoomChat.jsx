@@ -26,10 +26,26 @@ export default function InRoomChat({ roomId, currentUserName, isHost, initialMes
     scrollToBottom();
   }, [messages, isOpen]);
 
-  // Sync messages from socket
+  // Sync initial messages when switching/restoring room
+  useEffect(() => {
+    if (Array.isArray(initialMessages) && initialMessages.length > 0) {
+      setMessages(prev => {
+        const seen = new Set(prev.map(m => m.id).filter(Boolean));
+        const missing = initialMessages.filter(m => !m.id || !seen.has(m.id));
+        if (missing.length === 0) return prev;
+        return [...prev, ...missing];
+      });
+    }
+  }, [roomId, initialMessages]);
+
+  // Sync messages from socket (deduped by id)
   useEffect(() => {
     const handleNewMessage = (msg) => {
-      setMessages(prev => [...prev, msg]);
+      if (!msg) return;
+      setMessages(prev => {
+        if (msg.id && prev.some(m => m.id === msg.id)) return prev;
+        return [...prev, msg];
+      });
       if (!isOpen) {
         setUnreadCount(prev => prev + 1);
       }

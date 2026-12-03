@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Lock, Truck, Tag, X, Sparkles, Calculator } from 'lucide-react';
+import { Lock, Truck, Tag, X, Sparkles, Calculator, Loader2 } from 'lucide-react';
 import { formatVND } from '../utils/formatters';
 
 export default function LockOrderModal({ totalSubtotal, onClose, onConfirmLock }) {
   const [shippingFee, setShippingFee] = useState('0');
   const [discountAmount, setDiscountAmount] = useState('0');
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -14,12 +15,14 @@ export default function LockOrderModal({ totalSubtotal, onClose, onConfirmLock }
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  const ship = Math.max(0, parseInt(shippingFee) || 0);
-  const discount = Math.max(0, parseInt(discountAmount) || 0);
+  const ship = Math.max(0, parseInt(shippingFee, 10) || 0);
+  const discount = Math.max(0, parseInt(discountAmount, 10) || 0);
   const projectedGrandTotal = Math.max(0, totalSubtotal + ship - discount);
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
     onConfirmLock({
       shippingFee: ship,
       discountAmount: discount
@@ -124,10 +127,13 @@ export default function LockOrderModal({ totalSubtotal, onClose, onConfirmLock }
           </button>
           <button
             type="submit"
-            className="flex-1 py-3 bg-gradient-to-r from-orange-500 to-amber-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-orange-500/30 hover:opacity-95 transition flex items-center justify-center gap-1.5 active:scale-95"
+            disabled={submitting}
+            className={`flex-1 py-3 bg-gradient-to-r from-orange-500 to-amber-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-orange-500/30 transition flex items-center justify-center gap-1.5 ${
+              submitting ? 'opacity-70 cursor-not-allowed' : 'hover:opacity-95 active:scale-95'
+            }`}
           >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Khóa &amp; Sinh VietQR</span>
+            {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+            <span>{submitting ? 'Đang khóa...' : 'Khóa & Sinh VietQR'}</span>
           </button>
         </div>
       </form>

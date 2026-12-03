@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { X, Check, Copy, Sparkles, Wifi } from 'lucide-react';
 import { SERVER_URL } from '../services/socket';
+import { copyText } from '../utils/clipboard';
 
 export default function QRShareModal({ roomId, onClose, triggerToast }) {
   const [copied, setCopied] = useState(false);
@@ -35,11 +36,15 @@ export default function QRShareModal({ roomId, onClose, triggerToast }) {
 
   const joinUrl = `${effectiveOrigin}?room=${roomId}`;
 
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(joinUrl);
-    setCopied(true);
-    triggerToast('Đã sao chép liên kết vào clipboard!');
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopyLink = async () => {
+    const ok = await copyText(joinUrl);
+    if (ok) {
+      setCopied(true);
+      triggerToast('Đã sao chép liên kết vào clipboard!', 'success');
+      setTimeout(() => setCopied(false), 2000);
+    } else {
+      triggerToast('Không thể sao chép tự động, vui lòng sao chép thủ công!', 'error');
+    }
   };
 
   return (

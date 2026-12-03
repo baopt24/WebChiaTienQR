@@ -1,40 +1,44 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Clock, AlertCircle, X, ChevronDown, Sparkles } from 'lucide-react';
-import { socket } from '../services/socket';
+import { socket, getServerNow } from '../services/socket';
 import { playTingTingSound } from '../utils/audio';
 
 export default function CountdownBanner({ room, isHost, onTimerEnded }) {
   const [timeLeft, setTimeLeft] = useState(null);
   const [showPicker, setShowPicker] = useState(false);
-  const [hasAlerted, setHasAlerted] = useState(false);
+  const onTimerEndedRef = useRef(onTimerEnded);
+  const prevLeftRef = useRef(null);
+
+  useEffect(() => {
+    onTimerEndedRef.current = onTimerEnded;
+  }, [onTimerEnded]);
 
   const countdownEnd = room?.countdownEnd;
 
   useEffect(() => {
     if (!countdownEnd) {
       setTimeLeft(null);
-      setHasAlerted(false);
+      prevLeftRef.current = null;
       return;
     }
 
+    prevLeftRef.current = null;
+
     const calculateTimeLeft = () => {
-      const diff = countdownEnd - Date.now();
-      if (diff <= 0) {
-        setTimeLeft(0);
-        if (!hasAlerted) {
-          setHasAlerted(true);
-          playTingTingSound();
-          if (onTimerEnded) onTimerEnded();
-        }
-      } else {
-        setTimeLeft(Math.floor(diff / 1000));
+      const diff = countdownEnd - getServerNow();
+      const secs = diff <= 0 ? 0 : Math.ceil(diff / 1000);
+      setTimeLeft(secs);
+      if (secs === 0 && prevLeftRef.current !== null && prevLeftRef.current > 0) {
+        playTingTingSound();
+        if (onTimerEndedRef.current) onTimerEndedRef.current();
       }
+      prevLeftRef.current = secs;
     };
 
     calculateTimeLeft();
     const interval = setInterval(calculateTimeLeft, 1000);
     return () => clearInterval(interval);
-  }, [countdownEnd, hasAlerted, onTimerEnded]);
+  }, [countdownEnd]);
 
   const handleSetTimer = (minutes) => {
     socket.emit('set_countdown', {

@@ -96,11 +96,12 @@ app.get('/api/banks', (req, res) => {
 // Encrypted at rest in storage via AES-256-GCM.
 // ------------------------------------------------------------------
 app.get('/api/history', (req, res) => {
-  const forwarded = req.headers['x-forwarded-for'];
+  const trustProxy = process.env.TRUST_PROXY === 'true';
+  const forwarded = trustProxy ? req.headers['x-forwarded-for'] : null;
   const rawIp = forwarded ? forwarded.split(',')[0].trim() : (req.socket.remoteAddress || req.ip);
   const clientIp = cleanIp(rawIp);
 
-  const userOrders = getHistoryForIp(clientIp);
+  const userOrders = getHistoryForIp(clientIp).map(({ participantIps, ...rest }) => rest);
   res.json({
     success: true,
     clientIp,

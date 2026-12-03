@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ShoppingBag, Trash2, Store, Users, ClipboardCopy, Check } from 'lucide-react';
 import { formatVND } from '../utils/formatters';
+import { copyText } from '../utils/clipboard';
 
 // Generate a consistent color for each user avatar
 const AVATAR_COLORS = [
@@ -18,7 +19,7 @@ function getAvatarColor(name) {
   return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
 }
 
-export default function SharedCart({ items = [], currentUserName, isHost, isLocked, onRemoveItem }) {
+export default function SharedCart({ items = [], currentUserName, isHost, isLocked, onRemoveItem, triggerToast }) {
   const [groupBy, setGroupBy] = useState('member'); // 'member' | 'restaurant'
   const [copiedOrder, setCopiedOrder] = useState(false);
 
@@ -42,7 +43,7 @@ export default function SharedCart({ items = [], currentUserName, isHost, isLock
   }, {});
 
   // 3. One-click copy formatted order summary for ShopeeFood / GrabFood / Zalo
-  const handleCopyOrderSummary = () => {
+  const handleCopyOrderSummary = async () => {
     if (totalCount === 0) return;
 
     const lines = ['📋 TÓM TẮT ĐƠN ĐẶT HÀNG NHÓM'];
@@ -67,9 +68,14 @@ export default function SharedCart({ items = [], currentUserName, isHost, isLock
 
     lines.push(`\n👉 Tổng cộng: ${totalCount} món | Tạm tính: ${formatVND(totalSubtotal)}`);
 
-    navigator.clipboard.writeText(lines.join('\n'));
-    setCopiedOrder(true);
-    setTimeout(() => setCopiedOrder(false), 2500);
+    const ok = await copyText(lines.join('\n'));
+    if (ok) {
+      setCopiedOrder(true);
+      if (triggerToast) triggerToast('Đã sao chép tóm tắt đơn hàng!', 'success');
+      setTimeout(() => setCopiedOrder(false), 2500);
+    } else if (triggerToast) {
+      triggerToast('Không thể sao chép tự động, vui lòng thử lại!', 'error');
+    }
   };
 
   return (
@@ -183,7 +189,7 @@ export default function SharedCart({ items = [], currentUserName, isHost, isLock
                     {memberItems.map(item => (
                       <div 
                         key={item.id} 
-                        className="flex items-center justify-between bg-white px-3 py-2 rounded-xl text-xs shadow-sm border border-slate-100/70"
+                        className="animate-pop-in flex items-center justify-between bg-white px-3 py-2 rounded-xl text-xs shadow-sm border border-slate-100/70"
                       >
                         <div className="flex-1 pr-2">
                           <div className="flex items-center gap-1.5 flex-wrap">
@@ -241,7 +247,7 @@ export default function SharedCart({ items = [], currentUserName, isHost, isLock
                     {restItems.map(item => {
                       const isMe = item.userName?.toLowerCase() === (currentUserName || '').trim().toLowerCase();
                       return (
-                        <div key={item.id} className="flex items-center justify-between bg-white px-3 py-2 rounded-xl text-xs shadow-sm border border-slate-100">
+                        <div key={item.id} className="animate-pop-in flex items-center justify-between bg-white px-3 py-2 rounded-xl text-xs shadow-sm border border-slate-100">
                           <div className="flex-1 pr-2">
                             <span className="font-semibold text-slate-800">{item.dishName}</span>
                             <span className="text-[10px] text-slate-500 ml-1.5 font-medium">

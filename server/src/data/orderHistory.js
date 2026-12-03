@@ -73,6 +73,15 @@ function decryptEnvelope(rawContent) {
     return [];
   } catch (err) {
     console.error('[Crypto Error] Failed to decrypt order history database:', err.message);
+    try {
+      if (fs.existsSync(HISTORY_FILE)) {
+        const backupPath = path.join(DATA_DIR, `order_history.corrupt-${Date.now()}.json`);
+        fs.copyFileSync(HISTORY_FILE, backupPath);
+        console.warn(`[Crypto Recovery] Copied unreadable history file to ${backupPath}`);
+      }
+    } catch (copyErr) {
+      console.error('[Crypto Recovery Error] Failed to backup corrupt history file:', copyErr.message);
+    }
     return [];
   }
 }
@@ -160,15 +169,16 @@ export function saveCompletedRoomHistory(room) {
 
   const hostIp = cleanIp(room.hostIp || memberIpMap[room.hostName?.toLowerCase()]);
   const participantIpsList = Array.from(allParticipantIps);
+  const roomUid = room.uid || `${room.id}-${room.createdAt ? new Date(room.createdAt).getTime() : completedAt}`;
 
   room.billSummary.memberBills.forEach((mb, index) => {
     const memberName = mb.userName || 'Thành viên';
     const clientIp = memberIpMap[memberName.toLowerCase()] || hostIp || '127.0.0.1';
     const isHost = memberName.toLowerCase() === (room.hostName || '').toLowerCase();
 
-    // Avoid duplicate entry for the exact same room + member
+    // Avoid duplicate entry for the exact same room instance (roomUid) + member
     const alreadySaved = existingHistory.some(
-      h => h.roomId === room.id && h.userName.toLowerCase() === memberName.toLowerCase()
+      h => h.roomUid === roomUid && h.userName.toLowerCase() === memberName.toLowerCase()
     );
 
     if (alreadySaved) return;
@@ -176,6 +186,7 @@ export function saveCompletedRoomHistory(room) {
     const record = {
       id: `HIST-${room.id}-${index + 1}-${Date.now().toString(36)}`,
       roomId: room.id,
+      roomUid: roomUid,
       roomTitle: room.title || `Phiên gom đơn của ${room.hostName}`,
       hostName: room.hostName,
       userName: memberName,
@@ -211,29 +222,11 @@ export function saveCompletedRoomHistory(room) {
 
 /**
  * Query history strictly matching a specific Client IP:
- * - ONLY returns records if this clientIp was an authorized participant in that room!
- * - An outsider (not in participantIps) receives an empty list [].
+ * - ONLY returns records whose recorded member clientIp matches targetIp!
  */
 export function getHistoryForIp(rawIp) {
   const targetIp = cleanIp(rawIp);
   const all = loadAllHistory();
 
-  return all.filter(record => {
-    const memberIp = cleanIp(record.clientIp);
-    const participantIps = (record.participantIps || []).map(cleanIp);
-
-    // If client is 127.0.0.1 (local dev test)
-    if (targetIp === '127.0.0.1') {
-      return (
-        memberIp === '127.0.0.1' ||
-        memberIp === 'localhost' ||
-        participantIps.includes('127.0.0.1') ||
-        participantIps.includes('localhost')
-      );
-    }
-
-    // Only return if this member's own record matches their IP,
-    // or if they were one of the room's verified participants
-    return memberIp === targetIp;
-  });
+  return all.filter(record => cleanIp(record.clientIp) === targetIp);
 }

@@ -114,9 +114,32 @@ export default function OrderHistoryModal({ onClose }) {
         {/* Orders Scrollable List */}
         <div className="flex-1 overflow-y-auto space-y-3 pr-1">
           {loading ? (
-            <div className="text-center py-12 text-slate-400 text-xs">
-              <RefreshCw className="w-5 h-5 mx-auto animate-spin mb-2 text-orange-500" />
-              <span>Đang giải mã và tải lịch sử đơn hàng...</span>
+            <div className="space-y-3 py-1" aria-label="Đang tải lịch sử đơn hàng">
+              {[0, 1].map((idx) => (
+                <div key={idx} className="p-4 rounded-2xl bg-white border border-slate-100 space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <div className="skeleton h-4 w-16 rounded-md" />
+                        <div className="skeleton h-4 w-24 rounded-md" />
+                      </div>
+                      <div className="skeleton h-3 w-36 rounded-md" />
+                    </div>
+                    <div className="space-y-1.5 text-right">
+                      <div className="skeleton h-4 w-20 rounded-md ml-auto" />
+                      <div className="skeleton h-3.5 w-16 rounded-full ml-auto" />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <div className="skeleton h-3 w-28 rounded-md" />
+                    <div className="flex justify-between">
+                      <div className="skeleton h-3.5 w-40 rounded-md" />
+                      <div className="skeleton h-3.5 w-16 rounded-md" />
+                    </div>
+                  </div>
+                  <div className="skeleton h-14 w-full rounded-xl" />
+                </div>
+              ))}
             </div>
           ) : orders.length === 0 ? (
             <div className="text-center py-12 text-slate-400 space-y-2">

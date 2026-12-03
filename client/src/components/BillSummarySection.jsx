@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Copy, Check, CreditCard, Lock, Unlock, CheckCircle2, 
-  Clock, AlertTriangle, ChevronDown, ChevronUp, Sparkles, Send, RefreshCw, XCircle, Receipt
+  Clock, AlertTriangle, ChevronDown, ChevronUp, Sparkles, Send, RefreshCw, XCircle, Receipt, Loader2
 } from 'lucide-react';
 import { socket } from '../services/socket';
-import { formatVND } from '../utils/formatters';
+import { formatVND, toTransferText } from '../utils/formatters';
+import { copyText } from '../utils/clipboard';
 import { playTingTingSound } from '../utils/audio';
 
 // Helper for vibrant avatar initials
@@ -45,13 +46,18 @@ export default function BillSummarySection({
   const [copiedMemo, setCopiedMemo] = useState(false);
   const [showAllDetails, setShowAllDetails] = useState(true);
   const [proofNote, setProofNote] = useState('');
+  const [submittingPaid, setSubmittingPaid] = useState(false);
 
-  if (!billSummary) return null;
-
-  const memberBills = billSummary.memberBills || [];
+  const memberBills = billSummary?.memberBills || [];
   const myBill = memberBills.find(
     m => m.userName.toLowerCase() === (currentUserName || '').trim().toLowerCase()
   );
+
+  useEffect(() => {
+    setSubmittingPaid(false);
+  }, [myBill?.paymentStatus, roomId]);
+
+  if (!billSummary) return null;
 
   // Statistics
   const totalMembers = memberBills.length;
@@ -62,24 +68,31 @@ export default function BillSummarySection({
     .reduce((sum, m) => sum + m.finalAmount, 0);
   const percentCollected = totalMembers > 0 ? Math.round((paidMembers / totalMembers) * 100) : 0;
 
-  const transferMemo = `${roomId} ${currentUserName}`.toUpperCase();
+  const transferMemo = toTransferText(`${roomId} ${currentUserName}`).substring(0, 25).trim();
 
-  const handleCopyMemo = () => {
-    navigator.clipboard.writeText(transferMemo);
-    setCopiedMemo(true);
-    triggerToast('Đã sao chép nội dung chuyển khoản!');
-    setTimeout(() => setCopiedMemo(false), 2000);
+  const handleCopyMemo = async () => {
+    const ok = await copyText(transferMemo);
+    if (ok) {
+      setCopiedMemo(true);
+      triggerToast('Đã sao chép nội dung chuyển khoản!', 'success');
+      setTimeout(() => setCopiedMemo(false), 2000);
+    } else {
+      triggerToast('Không thể sao chép tự động, vui lòng chép thủ công!', 'error');
+    }
   };
 
   // Step 1: Member reports paid
   const handleReportPaid = () => {
+    if (submittingPaid) return;
+    setSubmittingPaid(true);
     socket.emit('report_paid', {
       roomId,
       memberName: currentUserName,
       proofNote: proofNote.trim()
     });
     playTingTingSound();
-    triggerToast('Đã gửi thông báo cho Chủ phòng! Vui lòng chờ xác nhận.');
+    triggerToast('Đã gửi thông báo cho Chủ phòng! Vui lòng chờ xác nhận.', 'info');
+    setTimeout(() => setSubmittingPaid(false), 3000);
   };
 
   // Step 2: Host confirms payment
@@ -89,7 +102,7 @@ export default function BillSummarySection({
       memberName
     });
     playTingTingSound();
-    triggerToast(`Đã xác nhận thanh toán thành công cho ${memberName}!`);
+    triggerToast(`Đã xác nhận thanh toán thành công cho ${memberName}!`, 'success');
   };
 
   // Step 3: Host rejects payment
@@ -99,7 +112,7 @@ export default function BillSummarySection({
       memberName,
       reason: 'Chưa thấy tiền vào tài khoản'
     });
-    triggerToast(`Đã báo chưa nhận được tiền từ ${memberName}!`);
+    triggerToast(`Đã báo chưa nhận được tiền từ ${memberName}!`, 'warning');
   };
 
   return (
@@ -303,10 +316,13 @@ export default function BillSummarySection({
                   />
                   <button
                     onClick={handleReportPaid}
-                    className="w-full py-3.5 bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-bold text-sm rounded-2xl shadow-xl shadow-emerald-500/25 hover:opacity-95 active:scale-[0.98] transition flex items-center justify-center gap-2"
+                    disabled={submittingPaid}
+                    className={`w-full py-3.5 bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-bold text-sm rounded-2xl shadow-xl shadow-emerald-500/25 transition flex items-center justify-center gap-2 ${
+                      submittingPaid ? 'opacity-70 cursor-not-allowed' : 'hover:opacity-95 active:scale-[0.98]'
+                    }`}
                   >
-                    <Send className="w-4 h-4" />
-                    <span>Tôi đã chuyển tiền xong cho {hostName}</span>
+                    {submittingPaid ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                    <span>{submittingPaid ? 'Đang gửi xác nhận...' : `Tôi đã chuyển tiền xong cho ${hostName}`}</span>
                   </button>
                 </div>
               )}

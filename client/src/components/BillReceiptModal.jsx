@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { X, Printer, Copy, Check, Sparkles, Receipt, Download, Building2, CheckCircle2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { formatVND } from '../utils/formatters';
+import { copyText } from '../utils/clipboard';
 
 export default function BillReceiptModal({ room, billSummary, onClose, triggerToast }) {
   const [copied, setCopied] = useState(false);
@@ -57,34 +58,15 @@ export default function BillReceiptModal({ room, billSummary, onClose, triggerTo
     return text;
   };
 
-  const fallbackCopy = (text) => {
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      setCopied(true);
-      if (triggerToast) triggerToast('Đã sao chép hóa đơn để dán vào Zalo/Messenger!');
-      setTimeout(() => setCopied(false), 2500);
-    } catch (err) {
-      alert('Vui lòng chọn và sao chép thủ công văn bản hóa đơn.');
-    }
-  };
-
-  const handleCopyZalo = () => {
+  const handleCopyZalo = async () => {
     const text = generateZaloText();
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      navigator.clipboard.writeText(text).then(() => {
-        setCopied(true);
-        if (triggerToast) triggerToast('Đã sao chép hóa đơn để dán vào Zalo/Messenger!');
-        setTimeout(() => setCopied(false), 2500);
-      }).catch(() => fallbackCopy(text));
-    } else {
-      fallbackCopy(text);
+    const ok = await copyText(text);
+    if (ok) {
+      setCopied(true);
+      if (triggerToast) triggerToast('Đã sao chép hóa đơn để dán vào Zalo/Messenger!', 'success');
+      setTimeout(() => setCopied(false), 2500);
+    } else if (triggerToast) {
+      triggerToast('Không thể sao chép tự động, vui lòng chọn và sao chép thủ công!', 'error');
     }
   };
 
