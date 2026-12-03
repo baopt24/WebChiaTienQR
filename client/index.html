@@ -2,9 +2,57 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>Gom Đơn VKU - Realtime Group Order & VietQR</title>
+
+    <!-- Primary SEO -->
+    <title>Gomdonnao.vn - Đặt Hàng Nhóm &amp; Chia Tiền VietQR Thời Gian Thực</title>
+    <meta name="description" content="Gomdonnao.vn giúp nhóm bạn, lớp học, ký túc xá đặt đồ ăn chung theo thời gian thực qua WebSocket, tự động chia voucher giảm giá, phí ship và sinh mã VietQR chuẩn Napas247 cho từng người." />
+    <meta name="keywords" content="gomdonnao, gom đơn nào, đặt đồ ăn nhóm, chia tiền ăn uống, chia bill VietQR, WebChiaTienQR, đặt trà sữa nhóm, VKU" />
+    <meta name="author" content="Phạm Thái Bảo - 24IT023 (VKU)" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://gomdonnao.vn/" />
+
+    <!-- Open Graph / Zalo / Facebook Preview -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://gomdonnao.vn/" />
+    <meta property="og:site_name" content="Gomdonnao.vn" />
+    <meta property="og:locale" content="vi_VN" />
+    <meta property="og:title" content="Gomdonnao.vn - Gom Đơn Ăn Uống &amp; Chia Tiền VietQR Tự Động" />
+    <meta property="og:description" content="Quét QR vào phòng đặt món chung không cần đăng nhập, đồng bộ realtime, tự động chia ship/voucher và thanh toán VietQR." />
+    <meta property="og:image" content="https://gomdonnao.vn/icon.svg" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Gomdonnao.vn - Đặt Hàng Nhóm &amp; Chia Tiền VietQR" />
+    <meta name="twitter:description" content="Đặt hàng nhóm theo thời gian thực &amp; tự động chia tiền VietQR chuẩn Napas247." />
+
+    <!-- PWA & Mobile App -->
+    <meta name="theme-color" content="#f97316" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Gomdonnao.vn" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
+
+    <!-- Structured Data (Google Rich Results) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Gomdonnao.vn",
+        "url": "https://gomdonnao.vn/",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Web",
+        "inLanguage": "vi",
+        "description": "Hệ thống đặt hàng nhóm theo thời gian thực và phân chia thanh toán tự động qua VietQR.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "VND"
+        }
+      }
+    </script>
   </head>
   <body class="bg-slate-50 text-slate-900 min-h-screen">
     <div id="root"></div>

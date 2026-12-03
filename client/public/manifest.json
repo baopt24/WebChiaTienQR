@@ -1,0 +1,21 @@
+{
+  "name": "Gomdonnao.vn - Đặt Hàng Nhóm & Chia Tiền VietQR",
+  "short_name": "Gomdonnao.vn",
+  "description": "Hệ thống đặt hàng nhóm theo thời gian thực và phân chia thanh toán tự động qua VietQR (Napas247).",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#fff7ed",
+  "theme_color": "#f97316",
+  "lang": "vi",
+  "categories": ["food", "finance", "utilities"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
