@@ -10,6 +10,7 @@ build/
 # Environment & local files
 .env
 .env.local
+.netlify/
 *.log
 npm-debug.log*
 

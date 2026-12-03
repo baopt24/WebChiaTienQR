@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: gomdonnao-server
+    runtime: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    plan: free
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "true"
+      - key: CLIENT_URL
+        value: "*"

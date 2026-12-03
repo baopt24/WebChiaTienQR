@@ -1,7 +1,9 @@
 import { io } from 'socket.io-client';
 
-// Dynamically connect to backend Server using the current Network Host/IP
-export const SERVER_URL = `${window.location.protocol}//${window.location.hostname}:4000`;
+// Use VITE_SERVER_URL in cloud production (Netlify + Render), or fall back to LAN IP:4000 locally
+export const SERVER_URL =
+  import.meta.env.VITE_SERVER_URL ||
+  `${window.location.protocol}//${window.location.hostname}:4000`;
 
 export const socket = io(SERVER_URL, {
   autoConnect: true,

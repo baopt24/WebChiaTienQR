@@ -20,6 +20,9 @@ import {
 dotenv.config();
 
 const app = express();
+if (process.env.TRUST_PROXY === 'true') {
+  app.set('trust proxy', 1);
+}
 const httpServer = createServer(app);
 
 // CORS configuration for REST & WebSockets
